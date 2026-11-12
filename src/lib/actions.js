@@ -59,9 +59,93 @@ export async function fetchGraphQL(query, variables = {}, requireAuth = true) {
 }
 
 /**
+ * Server-Side Heuristic Spam Filter
+ * Validates incoming form submissions against known automated bot patterns.
+ * SonarQube-safe: no nested regex quantifiers.
+ *
+ * @param {Object} payload
+ * @param {string} [payload.firstName]
+ * @param {string} [payload.lastName]
+ * @param {string} [payload.email]
+ * @param {string} [payload.phone]
+ * @param {string} [payload.message]
+ * @param {string|any} [payload.honeypot]
+ * @returns {boolean} True if the submission matches bot heuristics, false otherwise.
+ */
+export async function isLikelyBotSubmission(payload = {}) {
+  if (!payload || typeof payload !== "object") {
+    return false;
+  }
+
+  const { firstName, lastName, email, phone, message } = payload;
+  const honeypot = payload.honeypot !== undefined ? payload.honeypot : payload.companyFax;
+
+  // 1. Return true if honeypot has any value.
+  if (honeypot !== undefined && honeypot !== null && String(honeypot).trim() !== "") {
+    return true;
+  }
+
+  // 2. Return true if the message string length is > 0, length is < 5, or if it does not contain a space " " (single-token gibberish).
+  if (message !== undefined && message !== null) {
+    const msg = typeof message === "string" ? message.trim() : String(message).trim();
+    if (msg.length > 0 && (msg.length < 5 || !msg.includes(" "))) {
+      return true;
+    }
+  }
+
+  // 3. Return true if firstName, lastName, or message matches /[bcdfghjklmnpqrstvwxz]{5}/i (5+ consecutive consonants).
+  const CONSONANT_5_REGEX = /[bcdfghjklmnpqrstvwxz]{5}/i;
+  if (
+    (firstName && CONSONANT_5_REGEX.test(String(firstName))) ||
+    (lastName && CONSONANT_5_REGEX.test(String(lastName))) ||
+    (message && CONSONANT_5_REGEX.test(String(message)))
+  ) {
+    return true;
+  }
+
+  // 4. Return true if the email string contains exactly @gmail.com and the local part (before the @) contains 4 or more periods (.).
+  if (email !== undefined && email !== null) {
+    const emailStr = String(email).trim().toLowerCase();
+    const atIndex = emailStr.lastIndexOf("@");
+    if (atIndex !== -1) {
+      const localPart = emailStr.slice(0, atIndex);
+      const domain = emailStr.slice(atIndex + 1);
+      if (domain === "gmail.com") {
+        const periodCount = localPart.split(".").length - 1;
+        if (periodCount >= 4) {
+          return true;
+        }
+      }
+    }
+  }
+
+  // 5. Return true if phone strips down to exactly 10 digits and the first digit is 0 or 1, or if the second digit is 9 (e.g., area codes 997, 292).
+  if (phone !== undefined && phone !== null) {
+    const digits = String(phone).replace(/\D/g, "");
+    if (digits.length === 10) {
+      const firstDigit = digits[0];
+      const secondDigit = digits[1];
+      if (firstDigit === "0" || firstDigit === "1" || secondDigit === "9") {
+        return true;
+      }
+    }
+  }
+
+  // 6. Return false if none of these conditions are met.
+  return false;
+}
+
+/**
  * Global helper to handle Gravity Forms submissions.
  */
 async function submitGravityForm(formId, fieldValues, requireAuth = false) {
+  if (typeof formId === "object" && formId !== null && (await isLikelyBotSubmission(formId))) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+  if (typeof fieldValues === "object" && fieldValues !== null && !Array.isArray(fieldValues) && (await isLikelyBotSubmission(fieldValues))) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+
   const mutation = `
     mutation SubmitGfForm($input: SubmitGfFormInput!) {
       submitGfForm(input: $input) {
@@ -81,6 +165,27 @@ async function submitGravityForm(formId, fieldValues, requireAuth = false) {
     throw new Error(json.data.submitGfForm.errors[0].message);
   }
   return { success: true };
+}
+
+/**
+ * Generic helper / action to handle Gravity Forms submissions with bot protection.
+ */
+export async function submitGfForm(formId, fieldValues, requireAuth = false) {
+  if (typeof formId === "object" && formId !== null) {
+    if (await isLikelyBotSubmission(formId)) {
+      return { success: true, message: "Thanks for contacting us." };
+    }
+    const { id, fieldValues: fv, requireAuth: ra } = formId;
+    return submitGravityForm(id, fv, ra);
+  }
+
+  if (fieldValues && typeof fieldValues === "object" && !Array.isArray(fieldValues)) {
+    if (await isLikelyBotSubmission(fieldValues)) {
+      return { success: true, message: "Thanks for contacting us." };
+    }
+  }
+
+  return submitGravityForm(formId, fieldValues, requireAuth);
 }
 
 /**
@@ -791,16 +896,30 @@ export async function getSidebarListings() {
  * Submits the "Claim Listing" form to Gravity Forms via GraphQL.
  */
 export async function submitClaimForm(formData) {
+  const honeypot = formData?.honeypot !== undefined ? formData.honeypot : formData?.companyFax;
+  const botPayload = {
+    firstName: formData?.fullName || formData?.firstName,
+    lastName: formData?.lastName,
+    email: formData?.email,
+    phone: formData?.phone,
+    message: formData?.details || formData?.message,
+    honeypot,
+  };
+
+  if (await isLikelyBotSubmission(botPayload)) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+
   try {
     await submitGravityForm(12, [
-      { id: 1, value: formData.fullName || "" },
-      { id: 6, value: formData.phone || "" },
-      { id: 7, emailValues: { value: formData.email || "" } },
-      { id: 3, value: formData.details || "" },
-      { id: 8, value: formData.listingTitle || "Unknown Title" },
-      { id: 9, value: formData.listingSlug || "unknown-slug" },
+      { id: 1, value: formData?.fullName || "" },
+      { id: 6, value: formData?.phone || "" },
+      { id: 7, emailValues: { value: formData?.email || "" } },
+      { id: 3, value: formData?.details || "" },
+      { id: 8, value: formData?.listingTitle || "Unknown Title" },
+      { id: 9, value: formData?.listingSlug || "unknown-slug" },
     ]);
-    return { success: true };
+    return { success: true, message: "Thanks for contacting us." };
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error("Claim Form Error:", error);
@@ -808,19 +927,26 @@ export async function submitClaimForm(formData) {
   }
 }
 
+export const submitClaimListingForm = submitClaimForm;
+
 /**
- * Submits the "Claim Listing" form to Gravity Forms via GraphQL.
+ * Submits the Contact form to Gravity Forms via GraphQL.
  */
 export async function submitContactForm(formData) {
+  const honeypot = formData?.honeypot !== undefined ? formData.honeypot : formData?.companyFax;
+  if (await isLikelyBotSubmission({ ...formData, honeypot })) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+
   try {
     await submitGravityForm(14, [
-      { id: 1, value: formData.firstName || "" },
-      { id: 3, value: formData.lastName || "" },
-      { id: 4, value: formData.email || "" },
-      { id: 5, value: formData.phone || "" },
-      { id: 6, value: formData.message || "" },
+      { id: 1, value: formData?.firstName || "" },
+      { id: 3, value: formData?.lastName || "" },
+      { id: 4, value: formData?.email || "" },
+      { id: 5, value: formData?.phone || "" },
+      { id: 6, value: formData?.message || "" },
     ]);
-    return { success: true };
+    return { success: true, message: "Thanks for contacting us." };
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error("Contact Form Error:", error);
@@ -1002,6 +1128,17 @@ export async function getCurrentViewer() {
  * Submit the Recommend a Business Form (Gravity Form ID 8)
  */
 export async function submitRecommendationForm(formData) {
+  const honeypot = formData.get("companyFax") || formData.get("honeypot");
+  if (await isLikelyBotSubmission({
+    firstName: formData.get("submitterName"),
+    email: formData.get("businessEmail"),
+    phone: formData.get("businessPhone"),
+    message: formData.get("additionalInfo"),
+    honeypot,
+  })) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+
   const fieldValues = [
     { id: 8, value: formData.get("submitterName") || "" },
     { id: 1, value: formData.get("businessName") || "" },
@@ -1019,6 +1156,18 @@ export async function submitRecommendationForm(formData) {
  * Submit the User to Business Upgrade Form (Gravity Form ID 5)
  */
 export async function submitUserToBusinessForm(formData) {
+  const honeypot = formData.get("companyFax") || formData.get("honeypot");
+  if (await isLikelyBotSubmission({
+    firstName: formData.get("firstName"),
+    lastName: formData.get("lastName"),
+    email: formData.get("businessEmail"),
+    phone: formData.get("phone"),
+    message: formData.get("typeOfBusiness"),
+    honeypot,
+  })) {
+    return { success: true, message: "Thanks for contacting us." };
+  }
+
   const fieldValues = [
     { id: 6, value: formData.get("firstName") || "" },
     { id: 7, value: formData.get("lastName") || "" },

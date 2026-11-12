@@ -327,3 +327,80 @@ export async function updateUserFavorites(userId, favoriteIdsArray, authToken) {
     return null;
   }
 }
+
+/**
+ * Server-Side Heuristic Spam Filter
+ * Validates incoming form submissions against known automated bot patterns.
+ * SonarQube-safe: no nested regex quantifiers.
+ *
+ * @param {Object} payload
+ * @param {string} [payload.firstName]
+ * @param {string} [payload.lastName]
+ * @param {string} [payload.email]
+ * @param {string} [payload.phone]
+ * @param {string} [payload.message]
+ * @param {string|any} [payload.honeypot]
+ * @returns {boolean} True if the submission matches bot heuristics, false otherwise.
+ */
+export function isLikelyBotSubmission(payload = {}) {
+  if (!payload || typeof payload !== "object") {
+    return false;
+  }
+
+  const { firstName, lastName, email, phone, message } = payload;
+  const honeypot = payload.honeypot !== undefined ? payload.honeypot : payload.companyFax;
+
+  // 1. Return true if honeypot has any value.
+  if (honeypot !== undefined && honeypot !== null && String(honeypot).trim() !== "") {
+    return true;
+  }
+
+  // 2. Return true if the message string length is > 0, length is < 5, or if it does not contain a space " " (single-token gibberish).
+  if (message !== undefined && message !== null) {
+    const msg = typeof message === "string" ? message.trim() : String(message).trim();
+    if (msg.length > 0 && (msg.length < 5 || !msg.includes(" "))) {
+      return true;
+    }
+  }
+
+  // 3. Return true if firstName, lastName, or message matches /[bcdfghjklmnpqrstvwxz]{5}/i (5+ consecutive consonants).
+  const CONSONANT_5_REGEX = /[bcdfghjklmnpqrstvwxz]{5}/i;
+  if (
+    (firstName && CONSONANT_5_REGEX.test(String(firstName))) ||
+    (lastName && CONSONANT_5_REGEX.test(String(lastName))) ||
+    (message && CONSONANT_5_REGEX.test(String(message)))
+  ) {
+    return true;
+  }
+
+  // 4. Return true if the email string contains exactly @gmail.com and the local part (before the @) contains 4 or more periods (.).
+  if (email !== undefined && email !== null) {
+    const emailStr = String(email).trim().toLowerCase();
+    const atIndex = emailStr.lastIndexOf("@");
+    if (atIndex !== -1) {
+      const localPart = emailStr.slice(0, atIndex);
+      const domain = emailStr.slice(atIndex + 1);
+      if (domain === "gmail.com") {
+        const periodCount = localPart.split(".").length - 1;
+        if (periodCount >= 4) {
+          return true;
+        }
+      }
+    }
+  }
+
+  // 5. Return true if phone strips down to exactly 10 digits and the first digit is 0 or 1, or if the second digit is 9 (e.g., area codes 997, 292).
+  if (phone !== undefined && phone !== null) {
+    const digits = String(phone).replace(/\D/g, "");
+    if (digits.length === 10) {
+      const firstDigit = digits[0];
+      const secondDigit = digits[1];
+      if (firstDigit === "0" || firstDigit === "1" || secondDigit === "9") {
+        return true;
+      }
+    }
+  }
+
+  // 6. Return false if none of these conditions are met.
+  return false;
+}

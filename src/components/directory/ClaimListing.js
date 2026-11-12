@@ -16,6 +16,7 @@ export default function ClaimListing({ listingTitle, listingSlug }) {
     email: '',
     phone: '',
     details: '',
+    companyFax: '',
   });
 
   const handleChange = (e) => {
@@ -29,6 +30,7 @@ export default function ClaimListing({ listingTitle, listingSlug }) {
 
     const payload = {
       ...formData,
+      honeypot: formData.companyFax,
       listingTitle,
       listingSlug,
     };
@@ -88,6 +90,27 @@ export default function ClaimListing({ listingTitle, listingSlug }) {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit}>
+                  <input
+                    type="text"
+                    name="companyFax"
+                    id="claim-companyFax"
+                    value={formData.companyFax}
+                    onChange={handleChange}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      opacity: 0,
+                      height: 0,
+                      width: 0,
+                      zIndex: -1,
+                      overflow: 'hidden',
+                      pointerEvents: 'none',
+                    }}
+                  />
                   <div className={styles['claim-modal__group']}>
                     <label htmlFor="claim-fullName" className={styles['claim-modal__label']}>Full Name <span>*</span></label>
                     <input id="claim-fullName" required type="text" name="fullName" value={formData.fullName} onChange={handleChange} className={styles['claim-modal__input']} placeholder="Full Name" />
