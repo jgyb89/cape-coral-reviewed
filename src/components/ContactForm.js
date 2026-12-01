@@ -11,7 +11,8 @@ export default function ContactForm() {
     lastName: '',
     email: '',
     phone: '',
-    message: ''
+    message: '',
+    companyFax: ''
   });
 
   const [fieldErrors, setFieldErrors] = useState({
@@ -87,7 +88,10 @@ export default function ContactForm() {
     setError(null);
 
     try {
-      const result = await submitContactForm(formData);
+      const result = await submitContactForm({
+        ...formData,
+        honeypot: formData.companyFax,
+      });
 
       if (result.success) {
         setSuccess(true);
@@ -114,7 +118,8 @@ export default function ContactForm() {
               lastName: '',
               email: '',
               phone: '',
-              message: ''
+              message: '',
+              companyFax: ''
             });
             setFieldErrors({
               firstName: '',
@@ -135,6 +140,27 @@ export default function ContactForm() {
       {error && <div className={styles.errorMessage}>{error}</div>}
 
       <form onSubmit={handleSubmit}>
+        <input
+          type="text"
+          name="companyFax"
+          id="companyFax"
+          value={formData.companyFax}
+          onChange={handleChange}
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            opacity: 0,
+            height: 0,
+            width: 0,
+            zIndex: -1,
+            overflow: 'hidden',
+            pointerEvents: 'none',
+          }}
+        />
         <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
           <div className={styles.formGroup} style={{ flex: '1 1 calc(50% - 0.5rem)', minWidth: '200px' }}>
             <label className={styles.label} htmlFor="firstName">First Name *</label>

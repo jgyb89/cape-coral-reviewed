@@ -66,12 +66,12 @@ const nextConfig = {
             key: "Content-Security-Policy",
             value:
               "default-src 'self'; " +
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://accounts.google.com https://va.vercel-scripts.com https://www.googletagmanager.com https://maps.googleapis.com https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://googleads.g.doubleclick.net https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google; " +
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://accounts.google.com https://va.vercel-scripts.com https://www.googletagmanager.com https://maps.googleapis.com https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://googleads.g.doubleclick.net https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google https://assets.calendly.com; " +
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://assets.calendly.com; " +
               "img-src 'self' blob: data: https://*.capecoralreviewed.com https://i.ytimg.com https://*.youtube.com https://www.google-analytics.com https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net; " +
-              "connect-src 'self' https://*.capecoralreviewed.com https://accounts.google.com https://www.google-analytics.com https://stats.g.doubleclick.net https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google; " +
+              "connect-src 'self' https://*.capecoralreviewed.com https://accounts.google.com https://www.google-analytics.com https://stats.g.doubleclick.net https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google https://calendly.com https://assets.calendly.com; " +
               "font-src 'self' data: https://fonts.gstatic.com; " +
-              "frame-src 'self' https://www.youtube.com https://player.vimeo.com https://accounts.google.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google; " +
+              "frame-src 'self' https://www.youtube.com https://player.vimeo.com https://accounts.google.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google https://calendly.com; " +
               "media-src 'self' https://wp.capecoralreviewed.com;",
           },
         ],
