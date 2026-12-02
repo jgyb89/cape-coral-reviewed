@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import DOMPurify from "isomorphic-dompurify";
-import parse from "html-react-parser";
+import parse, { domToReact, attributesToProps } from "html-react-parser";
 import { getBlogPostBySlug } from "@/lib/actions";
 import { formatImageUrl } from "@/lib/formatImageUrl";
 import BlogSidebar from "@/components/blog/BlogSidebar";
@@ -50,6 +50,47 @@ const parseOptions = {
     // 3. AdSense In-Article Logic
     if (domNode.name === 'div' && domNode.attribs?.class === 'in-article-ad-placeholder') {
       return <AdUnit type="in-article" isPlain={true} />;
+    }
+
+    // 4. Keyboard-scrollable region for WordPress block tables
+    if (
+      domNode.name === 'figure' &&
+      domNode.attribs?.class?.split(/\s+/).includes('wp-block-table')
+    ) {
+      const props = attributesToProps(domNode.attribs);
+      return (
+        <figure
+          {...props}
+          tabIndex={0}
+          role="region"
+          aria-label="Scrollable table"
+        >
+          {domToReact(domNode.children, parseOptions)}
+        </figure>
+      );
+    }
+
+    // 5. Wrap bare tables in a keyboard-scrollable region
+    if (domNode.name === 'table') {
+      const parentClass = domNode.parent?.attribs?.class || '';
+      const isWrapped =
+        parentClass.split(/\s+/).includes('wp-block-table') ||
+        parentClass.split(/\s+/).includes('table-wrapper');
+      if (!isWrapped) {
+        const props = attributesToProps(domNode.attribs);
+        return (
+          <div
+            className="table-wrapper"
+            tabIndex={0}
+            role="region"
+            aria-label="Scrollable table"
+          >
+            <table {...props}>
+              {domToReact(domNode.children, parseOptions)}
+            </table>
+          </div>
+        );
+      }
     }
   }
 };

@@ -19,7 +19,7 @@ export default function BlogLightbox({ children }) {
       target.tagName === "IMG"
         ? target
         : target.closest?.(".blog-post__image-container")?.querySelector("img") ||
-          target.closest?.("figure")?.querySelector("img");
+          target.closest?.("figure:not(.wp-block-table)")?.querySelector("img");
 
     if (!img) return;
 
