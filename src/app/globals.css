@@ -35,7 +35,6 @@ hr {
   --table-header-text: var(--color-heading);
   --table-header-border: #e5d7c5;
   --table-row-stripe: #fafbfc;
-  --table-row-hover: #fdf8f2;
   --table-radius: 12px;
   --font-heading: var(--font-poppins), Arial, sans-serif;
   --font-body: var(--font-open-sans), Arial, sans-serif;
@@ -420,12 +419,6 @@ h6 {
 
 :where(table) tbody tr:has(> td):nth-child(even of :has(> td)) {
   background-color: var(--table-row-stripe);
-}
-
-@media (hover: hover) {
-  :where(table) tbody tr:has(> td):hover {
-    background-color: var(--table-row-hover);
-  }
 }
 
 :where(table) a {
