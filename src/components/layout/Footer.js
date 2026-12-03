@@ -17,6 +17,7 @@ const QUICK_LINKS = [
   { name: "Pricing", href: "/pricing" },
   { name: "Events", href: "/events" },
   { name: "Contact", href: "/contact" },
+  { name: "Schedule a Chat", href: "/chat" },
   { name: "Business Login", href: "/login" },
   { name: "Create an Account", href: "/register" },
   { name: "Mobile Opt-In", href: "/mobile-opt-in" },
