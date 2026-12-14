@@ -102,6 +102,7 @@
       { "name": "Boutiques & Clothing", "slug": "boutiques-clothing", "iconName": "ShoppingBag" },
       { "name": "Clothing Store", "slug": "clothing-store", "iconName": "ShoppingBag" },
       { "name": "Farmers Markets", "slug": "farmers-markets", "iconName": "Leaf" },
+      { "name": "Florist", "slug": "florist", "iconName": "Flower" },
       { "name": "Gifts", "slug": "gifts", "iconName": "Smile" },
       { "name": "Home & Furniture", "slug": "home-furniture", "iconName": "Home" },
       { "name": "Jewelry", "slug": "jewelry", "iconName": "Flower" },
