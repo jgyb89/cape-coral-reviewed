@@ -2,8 +2,10 @@
 
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { submitListing, uploadWPImage } from '@/lib/actions';
+import { getLocalizedUrl } from '@/lib/constants';
+import { recordPendingListingSubmission } from '@/lib/pendingSubmissions';
 
 import imageCompression from 'browser-image-compression';
 import styles from './StepForm.module.css';
@@ -34,6 +36,8 @@ const compressImage = async (file) => {
 
 const Step5Finish = ({ formData, prevStep }) => {
   const router = useRouter();
+  const params = useParams();
+  const locale = params?.locale || 'en';
   const [uploadStep, setUploadStep] = useState('idle'); // idle, compressing, uploading_featured, uploading_gallery, saving_data, complete
 
   const handleSubmit = async () => {
@@ -104,8 +108,9 @@ const Step5Finish = ({ formData, prevStep }) => {
       const result = await submitListing(submissionData);
 
       if (result.success) {
+        recordPendingListingSubmission(formData.title);
         setUploadStep('complete');
-        router.push(`/submission-success`);
+        router.push(getLocalizedUrl('/submission-success', locale));
       } else {
         alert(`Error: ${result.message}`);
         setUploadStep('idle');
