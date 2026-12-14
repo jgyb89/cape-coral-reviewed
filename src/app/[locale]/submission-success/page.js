@@ -4,8 +4,10 @@ import styles from "./page.module.css";
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { getLocalizedUrl } from '@/lib/constants';
 export default function SubmissionSuccessPage() {
   const params = useParams();
+  const locale = params?.locale || 'en';
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     const interval = setInterval(() => {
@@ -28,14 +30,17 @@ export default function SubmissionSuccessPage() {
         </p>
 
         <div className={styles["success-page__progress-bar-container"]}>
-          <div className={styles["success-page__progress-bar-fill"]} />
+          <div
+            className={styles["success-page__progress-bar-fill"]}
+            style={{ width: `${progress}%` }}
+          />
         </div>
 
         {progress === 100 ? <div className={styles["success-page__actions"]}>
-            <Link href={`/dashboard`} className={styles["success-page__dashboard-link"]}>
-              Go to Dashboard
+            <Link href={getLocalizedUrl("/dashboard/listings", locale)} className={styles["success-page__dashboard-link"]}>
+              Go to My Listings
             </Link>
-            <Link href={``} className={styles["success-page__home-link"]}>
+            <Link href={getLocalizedUrl("/", locale)} className={styles["success-page__home-link"]}>
               Back to Home
             </Link>
           </div> : <p className={styles["success-page__loading-text"]}>Processing your listing...</p>}

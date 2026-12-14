@@ -63,6 +63,34 @@
   margin: 0px;
   color: #666;
   font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dashboard-listings__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.dashboard-listings__status-dot--published {
+  background-color: #10b981;
+}
+
+.dashboard-listings__status-dot--pending {
+  background-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+.dashboard-listings__action-view--disabled {
+  color: #94a3b8;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: not-allowed;
+  user-select: none;
 }
 
 .dashboard-listings__card-actions {

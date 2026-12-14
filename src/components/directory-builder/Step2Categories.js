@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useId } from 'react';
 import PropTypes from 'prop-types';
 import styles from './StepForm.module.css';
 import wizardStyles from './ListingWizard.module.css';
@@ -8,13 +8,13 @@ import { ALL_CATEGORIES, DIRECTORY_TYPES } from '@/lib/constants';
 
 const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
   const [errors, setErrors] = useState({});
-
-
   const [catInput, setCatInput] = useState('');
-  const [isFocused, setIsFocused] = useState(false);
+  const searchInputId = useId();
 
   const handleDirectoryTypeChange = (typeSlug) => {
-    updateFormData({ 
+    setCatInput('');
+    setErrors((prev) => (prev.directoryType ? { ...prev, directoryType: undefined } : prev));
+    updateFormData({
       category: typeSlug,
       categories: [] // Clear subcategories
     });
@@ -25,16 +25,41 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
     if (current.includes(slug)) {
       updateFormData({ categories: current.filter(c => c !== slug) });
     } else {
+      setErrors((prev) => (prev.categories ? { ...prev, categories: undefined } : prev));
       updateFormData({ categories: [...current, slug] });
     }
   };
 
   const availableChildCategories = useMemo(() => {
     if (!formData.category) return [];
-    return ALL_CATEGORIES.filter(cat => 
+    return ALL_CATEGORIES.filter(cat =>
       cat.parentSlug === formData.category
     );
   }, [formData.category]);
+
+  const filteredChildCategories = useMemo(() => {
+    const query = catInput.trim().toLowerCase();
+    if (!query) return availableChildCategories;
+    return availableChildCategories.filter(
+      (cat) =>
+        cat.name.toLowerCase().includes(query) ||
+        cat.slug.toLowerCase().includes(query)
+    );
+  }, [availableChildCategories, catInput]);
+
+  const otherDirectoryMatch = useMemo(() => {
+    const query = catInput.trim().toLowerCase();
+    if (!query || filteredChildCategories.length > 0) return null;
+    const match = ALL_CATEGORIES.find(
+      (cat) =>
+        !cat.isParent &&
+        cat.parentSlug !== formData.category &&
+        (cat.name.toLowerCase().includes(query) ||
+          cat.slug.toLowerCase().includes(query))
+    );
+    if (!match) return null;
+    return DIRECTORY_TYPES.find((dt) => dt.slug === match.parentSlug) || null;
+  }, [catInput, filteredChildCategories.length, formData.category]);
 
   const validate = () => {
     const newErrors = {};
@@ -50,16 +75,6 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
       nextStep();
     }
   };
-
-  // Filter search results based on input, ignoring ones already selected
-  const searchResults = useMemo(() => {
-    if (!catInput.trim()) return [];
-    return ALL_CATEGORIES.filter(cat => 
-      !cat.isParent &&
-      cat.name.toLowerCase().includes(catInput.toLowerCase()) && 
-      !(formData.categories || []).includes(cat.slug)
-    );
-  }, [catInput, formData.categories]);
 
   return (
     <div className={styles['step-form']}>
@@ -91,94 +106,79 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
       {/* Sub Category Selection */}
       {formData.category && (
         <div className={styles['category-section']}>
-          <div className={styles['section-label']}>Select Category</div>
-          <div className={styles['pill-container']}>
-            {availableChildCategories.map(child => (
-              <button
-                key={child.slug}
-                type="button"
-                className={`${styles['category-pill']} ${formData.categories?.includes(child.slug) ? styles['category-pill--active'] : ''}`}
-                onClick={() => handleCategoryToggle(child.slug)}
+          <div className={styles['category-section__header']}>
+            <div className={styles['section-label']}>Select Category</div>
+            <search className={styles['category-search']}>
+              <label htmlFor={searchInputId} className={styles['visually-hidden']}>
+                Filter categories
+              </label>
+              <span
+                className={`material-symbols-outlined ${styles['category-search__icon']}`}
+                aria-hidden="true"
               >
-                {child.name}
-              </button>
-            ))}
+                search
+              </span>
+              <input
+                id={searchInputId}
+                type="search"
+                name="categoryFilter"
+                className={`${styles['step-form__input']} ${styles['category-search__input']}`}
+                placeholder="Search categories..."
+                value={catInput}
+                onChange={(e) => setCatInput(e.target.value)}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="search"
+              />
+              {catInput && (
+                <button
+                  type="button"
+                  className={styles['category-search__clear']}
+                  onClick={() => setCatInput('')}
+                  aria-label="Clear category search"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.1rem' }}>
+                    close
+                  </span>
+                </button>
+              )}
+            </search>
           </div>
 
-          {/* Search Bar for Subcategories */}
-          <div style={{ position: 'relative', marginTop: '1rem' }}>
-            <input
-              type="text"
-              className={styles['step-form__input']}
-              placeholder="Search more subcategories..."
-              value={catInput}
-              onChange={(e) => {
-                setCatInput(e.target.value);
-                setIsFocused(true);
-              }}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setTimeout(() => setIsFocused(false), 200)}
-              style={{ width: '100%' }}
-            />
-            
-            {isFocused && catInput.trim() && searchResults.length > 0 && (
-              <ul style={{
-                position: 'absolute', top: '100%', left: 0, right: 0,
-                background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px',
-                boxShadow: '0 10px 25px rgba(0,0,0,0.1)', listStyle: 'none',
-                padding: '0.5rem 0', margin: '0.25rem 0 0 0', zIndex: 50,
-                maxHeight: '220px', overflowY: 'auto'
-              }}>
-                {searchResults.map(suggestion => (
-                  <li key={suggestion.slug}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleCategoryToggle(suggestion.slug);
-                        setCatInput('');
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleCategoryToggle(suggestion.slug);
-                          setCatInput('');
-                        }
-                      }}
-                      style={{
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '0.6rem 1rem',
-                        cursor: 'pointer',
-                        fontSize: '0.95rem',
-                        color: '#1e293b',
-                        transition: 'background-color 0.2s',
-                        background: 'none',
-                        border: 'none',
-                        fontFamily: 'inherit'
-                      }}
-                      onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                      onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                      onFocus={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                      onBlur={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                    >
-                      <span style={{ fontWeight: 600 }}>{suggestion.name.slice(0, catInput.length)}</span>
-                      <span>{suggestion.name.slice(catInput.length)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {filteredChildCategories.length > 0 ? (
+            <div className={styles['pill-container']}>
+              {filteredChildCategories.map(child => {
+                const isSelected = Boolean(formData.categories?.includes(child.slug));
+                return (
+                  <button
+                    key={child.slug}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={`${styles['category-pill']} ${isSelected ? styles['category-pill--active'] : ''}`}
+                    onClick={() => handleCategoryToggle(child.slug)}
+                  >
+                    {child.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className={styles['category-empty']} role="status">
+              No categories found matching &ldquo;{catInput.trim()}&rdquo;.
+              {otherDirectoryMatch ? ` Try switching Directory Type to ${otherDirectoryMatch.name}.` : ''}
+            </p>
+          )}
           {errors.categories && <span className={styles['step-form__error-message']}>{errors.categories}</span>}
         </div>
       )}
 
       <div className={wizardStyles['wizard__actions']}>
-        <button className={wizardStyles['wizard__button']} onClick={prevStep}>
+        <button type="button" className={wizardStyles['wizard__button']} onClick={prevStep}>
           Back
         </button>
-        <button className={`${wizardStyles['wizard__button']} ${wizardStyles['wizard__button--primary']}`} onClick={handleNext}>
+        <button type="button" className={`${wizardStyles['wizard__button']} ${wizardStyles['wizard__button--primary']}`} onClick={handleNext}>
           Next
         </button>
       </div>

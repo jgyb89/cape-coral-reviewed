@@ -529,6 +529,7 @@ export async function updateUserListing(databaseId, payload) {
 
     revalidatePath("/dashboard/listings");
     revalidatePath("/directory", "layout");
+    revalidatePath("/dashboard/listings");
     return { success: true };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -559,6 +560,7 @@ export async function deleteUserListing(listingId) {
 
     revalidatePath("/dashboard/listings");
     revalidatePath("/directory", "layout");
+    revalidatePath("/dashboard/listings");
     return { success: true };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -664,6 +666,7 @@ export async function submitListing(formData) {
     );
 
     revalidatePath("/directory", "layout");
+    revalidatePath("/dashboard/listings");
     return { success: true };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1230,4 +1233,180 @@ export async function submitEventForm(eventData) {
   ];
 
   return await submitGravityForm(17, fieldValues, true);
+}
+
+/**
+ * Checks unauthenticated public WPGraphQL visibility for a list of listing slugs.
+ * Uses uncached POST requests so newly published listings are detected immediately.
+ */
+async function checkPublicSlugsBatch(slugs = []) {
+  const uniqueSlugs = Array.from(
+    new Set(
+      (slugs || [])
+        .map((s) => (typeof s === "string" ? s.trim() : ""))
+        .filter(Boolean)
+    )
+  );
+  const readySlugs = new Set();
+  if (uniqueSlugs.length === 0) return readySlugs;
+
+  const CHUNK_SIZE = 40;
+  for (let offset = 0; offset < uniqueSlugs.length; offset += CHUNK_SIZE) {
+    const chunk = uniqueSlugs.slice(offset, offset + CHUNK_SIZE);
+    const varDefs = chunk.map((_, idx) => `$s${idx}: ID!`).join(", ");
+    const fields = chunk
+      .map((_, idx) => `item${idx}: ccrlisting(id: $s${idx}, idType: SLUG) { databaseId slug }`)
+      .join("\n      ");
+    const variables = {};
+    chunk.forEach((slug, idx) => {
+      variables[`s${idx}`] = slug;
+    });
+
+    const query = `
+      query CheckPublicListings(${varDefs}) {
+        ${fields}
+      }
+    `;
+
+    try {
+      const res = await fetch(GRAPHQL_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "CCR-NextJS-Frontend/1.0",
+        },
+        body: JSON.stringify({ query, variables }),
+        cache: "no-store",
+      });
+
+      if (!res.ok) continue;
+      const contentType = res.headers.get("content-type");
+      if (!contentType?.includes("application/json")) continue;
+
+      const json = await res.json();
+      const data = json?.data || {};
+      chunk.forEach((slug, idx) => {
+        const node = data[`item${idx}`];
+        if (node?.databaseId) {
+          readySlugs.add(node.slug || slug);
+        }
+      });
+    } catch (error) {
+      console.error("Error checking public listing slugs:", error);
+    }
+  }
+
+  return readySlugs;
+}
+
+/**
+ * Fetches the authenticated user's listings (including PENDING and DRAFT),
+ * plus whether each published slug is publicly visible via unauthenticated WPGraphQL.
+ */
+export async function getMyListingsWithPublicStatus() {
+  const cookieStore = await cookies();
+  const authToken = cookieStore.get("authToken")?.value;
+  if (!authToken) {
+    return { success: false, hasViewer: false, viewerRoles: [], listings: [] };
+  }
+
+  const query = `
+    query GetMyListingsWithStatus {
+      viewer {
+        databaseId
+        roles { nodes { name } }
+        ccrlistings(first: 1000, where: { stati: [PUBLISH, PENDING, DRAFT] }) {
+          nodes {
+            databaseId
+            title
+            slug
+            date
+            status
+          }
+        }
+      }
+    }
+  `;
+
+  try {
+    const res = await fetch(GRAPHQL_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+        "User-Agent": "CCR-NextJS-Frontend/1.0",
+      },
+      body: JSON.stringify({ query }),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      console.error(`HTTP Error in getMyListingsWithPublicStatus: status ${res.status}`);
+      return { success: false, hasViewer: false, viewerRoles: [], listings: [] };
+    }
+
+    const contentType = res.headers.get("content-type");
+    if (!contentType?.includes("application/json")) {
+      console.error(`Unexpected content-type in getMyListingsWithPublicStatus: ${contentType}`);
+      return { success: false, hasViewer: false, viewerRoles: [], listings: [] };
+    }
+
+    const json = await res.json();
+    const viewer = json?.data?.viewer;
+    if (!viewer) {
+      return { success: false, hasViewer: false, viewerRoles: [], listings: [] };
+    }
+
+    const nodes = viewer.ccrlistings?.nodes || [];
+    const publishedSlugs = nodes
+      .filter((n) => n.status?.toLowerCase() === "publish" && n.slug)
+      .map((n) => n.slug);
+
+    const publicReadySet = await checkPublicSlugsBatch(publishedSlugs);
+    const nowMs = Date.now();
+    const RECENT_WINDOW_MS = 30 * 60 * 1000;
+
+    for (const node of nodes) {
+      if (node.slug && publicReadySet.has(node.slug)) {
+        const createdMs = new Date(node.date).getTime();
+        if (Number.isFinite(createdMs) && nowMs - createdMs < RECENT_WINDOW_MS) {
+          revalidatePath(`/listing/${node.slug}`);
+          revalidatePath(`/en/listing/${node.slug}`);
+          revalidatePath(`/es/listing/${node.slug}`);
+        }
+      }
+    }
+
+    return {
+      success: true,
+      hasViewer: true,
+      viewerRoles: viewer.roles?.nodes || [],
+      listings: nodes.map((n) => ({
+        ...n,
+        publicGraphqlReady: Boolean(n.slug && publicReadySet.has(n.slug)),
+      })),
+    };
+  } catch (error) {
+    console.error("Failed to fetch listings with status:", error);
+    return { success: false, hasViewer: false, viewerRoles: [], listings: [] };
+  }
+}
+
+/**
+ * Checks if a slug is publicly available in WPGraphQL and revalidates its Next.js listing routes.
+ */
+export async function revalidateListingIfPublic(slug) {
+  const cleanSlug = typeof slug === "string" ? slug.trim() : "";
+  if (!cleanSlug) return { publicReady: false };
+
+  const publicReadySet = await checkPublicSlugsBatch([cleanSlug]);
+  if (publicReadySet.has(cleanSlug)) {
+    revalidatePath(`/listing/${cleanSlug}`);
+    revalidatePath(`/en/listing/${cleanSlug}`);
+    revalidatePath(`/es/listing/${cleanSlug}`);
+    revalidatePath("/directory", "layout");
+    return { publicReady: true };
+  }
+
+  return { publicReady: false };
 }
