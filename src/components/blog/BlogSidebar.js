@@ -18,7 +18,6 @@ export default async function BlogSidebar({ locale = "en" }) {
         <div style={{ display: "flex", flexDirection: "column" }}>
           {listings.map((listing) => {
             const imageUrl = formatImageUrl(listing.featuredImage?.node?.sourceUrl);
-            const categoryName = listing.directoryTypes?.nodes?.[0]?.name || '';
             
             // Calculate Average Rating safely
             const reviews = listing.reviews?.nodes || [];
@@ -57,12 +56,6 @@ export default async function BlogSidebar({ locale = "en" }) {
                     <span style={{ fontWeight: '700', color: '#1e293b' }}>{avgRating}</span>
                     <span>({reviewCount})</span>
                   </div>
-                  
-                  {categoryName && (
-                    <span style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
-                      {categoryName}
-                    </span>
-                  )}
                 </div>
               </Link>
             );

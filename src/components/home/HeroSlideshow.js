@@ -122,8 +122,6 @@ export default function HeroSlideshow({ featuredListings = [], locale = "en" }) 
         <div className={styles.carouselContainer}>
           {featuredListings.map((listing, index) => {
             const imageUrl = formatImageUrl(listing.featuredImage?.node?.sourceUrl);
-            const category =
-              listing.directoryTypes?.nodes?.[0]?.name || "Local Business";
             const slug = listing.slug;
             const listingUrl = `/listing/${slug}`;
 
@@ -138,9 +136,6 @@ export default function HeroSlideshow({ featuredListings = [], locale = "en" }) 
                 />
                 <div className={styles.gradientOverlay} />
                 <div className={styles.slideContent}>
-                  <span className={styles.slideCategory}>
-                    {category}
-                  </span>
                   <Link href={listingUrl} className={styles.slideLink}>
                     <h2 className={styles.slideTitle}>
                       {listing.title}
