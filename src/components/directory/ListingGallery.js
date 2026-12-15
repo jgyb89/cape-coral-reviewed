@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import PropTypes from "prop-types";
 import Image from "next/image";
 import styles from "./ListingGallery.module.css";
 
@@ -9,27 +10,28 @@ export default function ListingGallery({ featuredImage, galleryImages = [] }) {
     const images = [featuredImage, ...galleryImages].filter(Boolean);
     return images.length > 0 ? images : ["/placeholder-image.jpg"];
   }, [featuredImage, galleryImages]);
-  const [activeImage, setActiveImage] = useState(displayImages[0]);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  const safeIndex = activeIndex < displayImages.length ? activeIndex : 0;
+  const activeImage = displayImages[safeIndex];
 
   // Navigation functions (wrapped in useCallback so they don't trigger unnecessary re-renders)
   const goToNext = useCallback((e) => {
     if (e) e.stopPropagation(); // Prevents the click from bubbling up and closing the modal
-    setActiveImage((prev) => {
-      const currentIndex = displayImages.indexOf(prev);
-      const nextIndex = (currentIndex + 1) % displayImages.length;
-      return displayImages[nextIndex];
+    setActiveIndex((prev) => {
+      const current = prev < displayImages.length ? prev : 0;
+      return (current + 1) % displayImages.length;
     });
-  }, [displayImages]);
+  }, [displayImages.length]);
 
   const goToPrev = useCallback((e) => {
     if (e) e.stopPropagation();
-    setActiveImage((prev) => {
-      const currentIndex = displayImages.indexOf(prev);
-      const prevIndex = (currentIndex - 1 + displayImages.length) % displayImages.length;
-      return displayImages[prevIndex];
+    setActiveIndex((prev) => {
+      const current = prev < displayImages.length ? prev : 0;
+      return (current - 1 + displayImages.length) % displayImages.length;
     });
-  }, [displayImages]);
+  }, [displayImages.length]);
 
   // Handle Escape, Left, Right keys, and body scrolling
   useEffect(() => {
@@ -63,43 +65,55 @@ export default function ListingGallery({ featuredImage, galleryImages = [] }) {
   return (
     <div className={styles['listing-gallery']}>
       {/* Main Image */}
-      <div 
+      <button
+        type="button"
         className={`${styles['listing-gallery__main']} ${styles['listing-gallery__main--clickable']}`}
         onClick={() => setIsLightboxOpen(true)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setIsLightboxOpen(true);
-          }
-        }}
+        aria-label="View full size image in lightbox"
       >
+        <Image
+          src={activeImage}
+          alt=""
+          aria-hidden="true"
+          fill
+          sizes="(max-width: 992px) 100vw, 780px"
+          className={styles['listing-gallery__main-backdrop']}
+        />
         <Image
           src={activeImage}
           alt="Listing gallery image"
           fill
-          style={{ objectFit: "cover" }}
+          sizes="(max-width: 992px) 100vw, 780px"
+          className={styles['listing-gallery__main-image']}
           priority
         />
-      </div>
+        <span className={styles['listing-gallery__zoom-badge']} aria-hidden="true">
+          <span className="material-symbols-outlined" style={{ fontSize: '1rem' }}>
+            open_in_full
+          </span>
+          <span>Expand</span>
+        </span>
+      </button>
 
       {/* Thumbnails */}
       {displayImages.length > 1 && (
         <div className={styles['listing-gallery__thumbnails']}>
           {displayImages.map((img, index) => (
             <button
-              key={index}
+              key={`${img}-${index}`}
               className={`${styles['listing-gallery__thumbnail']} ${
-                activeImage === img ? styles['listing-gallery__thumbnail--active'] : ""
+                safeIndex === index ? styles['listing-gallery__thumbnail--active'] : ""
               }`}
-              onClick={() => setActiveImage(img)}
+              onClick={() => setActiveIndex(index)}
               type="button"
+              aria-label={`View image ${index + 1}`}
+              aria-current={safeIndex === index ? "true" : undefined}
             >
               <Image
                 src={img}
                 alt={`Gallery thumbnail ${index + 1}`}
                 fill
+                sizes="80px"
                 style={{ objectFit: "cover" }}
               />
             </button>
@@ -161,6 +175,7 @@ export default function ListingGallery({ featuredImage, galleryImages = [] }) {
               src={activeImage}
               alt="Full screen listing image"
               fill
+              sizes="90vw"
               style={{ objectFit: "contain" }} 
               priority
             />
@@ -170,3 +185,8 @@ export default function ListingGallery({ featuredImage, galleryImages = [] }) {
     </div>
   );
 }
+
+ListingGallery.propTypes = {
+  featuredImage: PropTypes.string,
+  galleryImages: PropTypes.arrayOf(PropTypes.string),
+};

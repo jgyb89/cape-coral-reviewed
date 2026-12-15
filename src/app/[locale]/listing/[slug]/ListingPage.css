@@ -64,19 +64,6 @@
   font-size: 1.2rem;
 }
 
-.listing-header__categories {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.listing-category-tag {
-  background: #edf2f7;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.85rem;
-  color: #4a5568;
-}
-
 .listing-card {
   background: #fff;
   border: 1px solid #e2e8f0;

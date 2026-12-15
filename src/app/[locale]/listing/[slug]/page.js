@@ -211,11 +211,6 @@ export default async function DirectoryListingPage({
                 {averageRating || "0.0"} ({reviewCount} reviews)
               </span>
             </div>
-            <div className="listing-header__categories">
-              {listing.directoryTypes?.nodes?.map(cat => <span key={cat.slug} className="listing-category-tag">
-                  {cat.name}
-                </span>)}
-            </div>
           </div>
         </header>
 
