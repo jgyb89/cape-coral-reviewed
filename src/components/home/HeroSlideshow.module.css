@@ -122,6 +122,7 @@
 }
 
 .searchForm {
+  position: relative;
   width: 100%;
   max-width: 800px;
   display: flex;
@@ -239,4 +240,69 @@
 
 .pillScrollRight {
   right: -12px;
+}
+
+.predictiveDropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+  max-height: 350px;
+  overflow-y: auto;
+  z-index: 100;
+  text-align: left;
+}
+
+.predictiveList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.predictiveItem {
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.predictiveItem:last-child {
+  border-bottom: none;
+}
+
+.predictiveLink {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-decoration: none;
+  color: #1e293b;
+  transition: background-color 0.2s ease;
+}
+
+.predictiveLink:hover,
+.predictiveLink:focus-visible {
+  background-color: #f8fafc;
+}
+
+.predictiveTitle {
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.predictiveType {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.predictiveMessage {
+  padding: 1rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.9rem;
 }

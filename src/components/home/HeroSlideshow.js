@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Play, Pause } from "lucide-react";
 import { formatImageUrl } from "@/lib/formatImageUrl";
-import { ALL_CATEGORIES, getCategoryRoute, getLocalizedUrl } from "@/lib/constants";
+import { getCategoryRoute, getLocalizedUrl } from "@/lib/constants";
 import styles from "./HeroSlideshow.module.css";
 
 const PILLS = [
@@ -25,8 +25,16 @@ const PILLS = [
 export default function HeroSlideshow({ featuredListings = [], locale = "en" }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [searchResults, setSearchResults] = useState({
+    listings: [],
+    categories: [],
+  });
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
 
+  const searchFormRef = useRef(null);
   const pillsContainerRef = useRef(null);
   const [showLeftScroll, setShowLeftScroll] = useState(false);
   const [showRightScroll, setShowRightScroll] = useState(true);
@@ -99,14 +107,152 @@ export default function HeroSlideshow({ featuredListings = [], locale = "en" }) 
     }
   }, [emblaApi]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const queryTerm = debouncedSearch.trim();
+    if (queryTerm.length < 2) {
+      setSearchResults({ listings: [], categories: [] });
+      setIsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchResults = async () => {
+      setIsLoading(true);
+      const query = `
+        query SearchQuery($searchTerm: String!) {
+          ccrlistings(first: 20, where: { search: $searchTerm }) {
+            nodes {
+              title
+              slug
+            }
+          }
+          ccrlistingcategories(first: 20, where: { search: $searchTerm }) {
+            nodes {
+              name
+              slug
+              parent {
+                node {
+                  slug
+                }
+              }
+            }
+          }
+        }
+      `;
+
+      try {
+        const response = await fetch(process.env.NEXT_PUBLIC_WORDPRESS_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "User-Agent": "CCR-NextJS-Frontend/1.0",
+          },
+          body: JSON.stringify({
+            query,
+            variables: { searchTerm: queryTerm },
+          }),
+          signal: controller.signal,
+        });
+
+        const json = await response.json();
+        if (json?.data) {
+          setSearchResults({
+            listings: json.data.ccrlistings?.nodes || [],
+            categories: json.data.ccrlistingcategories?.nodes || [],
+          });
+        }
+      } catch (error) {
+        if (error?.name !== "AbortError") {
+          console.error("Hero predictive search error:", error);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchResults();
+    return () => controller.abort();
+  }, [debouncedSearch]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (searchFormRef.current && !searchFormRef.current.contains(event.target)) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleSearch = useCallback((e) => {
     e.preventDefault();
-    if (searchTerm.trim()) {
-      router.push(`/${locale}/directory?search=${encodeURIComponent(searchTerm.trim())}`);
+    setIsSearchFocused(false);
+    const trimmed = searchTerm.trim();
+    if (trimmed) {
+      router.push(getLocalizedUrl(`/directory?search=${encodeURIComponent(trimmed)}`, locale));
     } else {
-      router.push(`/${locale}/directory`);
+      router.push(getLocalizedUrl("/directory", locale));
     }
   }, [searchTerm, locale, router]);
+
+  const renderPredictiveDropdown = () => {
+    if (!isSearchFocused || debouncedSearch.trim().length < 2) return null;
+
+    const hasCategories = searchResults.categories.length > 0;
+    const hasListings = searchResults.listings.length > 0;
+    const hasResults = hasCategories || hasListings;
+
+    let content = null;
+    if (isLoading) {
+      content = <div className={styles.predictiveMessage}>Searching...</div>;
+    } else if (hasResults) {
+      content = (
+        <ul className={styles.predictiveList}>
+          {hasCategories &&
+            searchResults.categories.map((cat) => (
+              <li key={`cat-${cat.slug}`} className={styles.predictiveItem}>
+                <Link
+                  href={getLocalizedUrl(getCategoryRoute(cat), locale)}
+                  className={styles.predictiveLink}
+                  onClick={() => setIsSearchFocused(false)}
+                >
+                  <span className={styles.predictiveTitle}>{cat.name}</span>
+                  <span className={styles.predictiveType}>Category</span>
+                </Link>
+              </li>
+            ))}
+          {hasListings &&
+            searchResults.listings.map((listing) => (
+              <li key={`list-${listing.slug}`} className={styles.predictiveItem}>
+                <Link
+                  href={getLocalizedUrl(`/listing/${listing.slug}`, locale)}
+                  className={styles.predictiveLink}
+                  onClick={() => setIsSearchFocused(false)}
+                >
+                  <span className={styles.predictiveTitle}>{listing.title}</span>
+                  <span className={styles.predictiveType}>Listing</span>
+                </Link>
+              </li>
+            ))}
+        </ul>
+      );
+    } else {
+      content = <div className={styles.predictiveMessage}>No results found</div>;
+    }
+
+    return <div className={styles.predictiveDropdown}>{content}</div>;
+  };
 
   if (!featuredListings || featuredListings.length === 0) {
     return (
@@ -176,7 +322,7 @@ export default function HeroSlideshow({ featuredListings = [], locale = "en" }) 
           Discover the Best of Cape Coral: Your Ultimate Local Guide
         </h3>
 
-        <form onSubmit={handleSearch} className={styles.searchForm}>
+        <form ref={searchFormRef} onSubmit={handleSearch} className={styles.searchForm}>
           <span className={`material-symbols-outlined ${styles.searchIcon}`}>
             search
           </span>
@@ -185,8 +331,16 @@ export default function HeroSlideshow({ featuredListings = [], locale = "en" }) 
             placeholder="Search businesses or categories..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onFocus={() => setIsSearchFocused(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setIsSearchFocused(false);
+              }
+            }}
+            autoComplete="off"
             className={styles.searchInput}
           />
+          {renderPredictiveDropdown()}
         </form>
 
         <div className={styles.pillsSection}>
