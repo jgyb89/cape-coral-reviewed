@@ -1,19 +1,31 @@
 'use client';
 
-import React, { useState, useMemo, useId } from 'react';
+import React, { useState, useMemo, useId, useRef, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import styles from './StepForm.module.css';
 import wizardStyles from './ListingWizard.module.css';
-import { ALL_CATEGORIES, DIRECTORY_TYPES } from '@/lib/constants';
+import {
+  ALL_CATEGORIES,
+  DIRECTORY_TYPES,
+  resolveDirectoryTypeSlug,
+  getCategoriesForDirectoryType,
+} from '@/lib/constants';
 
 const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
   const [errors, setErrors] = useState({});
   const [catInput, setCatInput] = useState('');
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
   const searchInputId = useId();
+  const listScrollRef = useRef(null);
 
-  const handleDirectoryTypeChange = (typeSlug) => {
-    setCatInput('');
-    setErrors((prev) => (prev.directoryType ? { ...prev, directoryType: undefined } : prev));
+  const handleDirectoryTypeChange = (typeSlug, { keepSearch = false } = {}) => {
+    if (formData.category === typeSlug) return;
+    if (!keepSearch) setCatInput('');
+    setErrors((prev) =>
+      prev.directoryType || prev.categories
+        ? { ...prev, directoryType: undefined, categories: undefined }
+        : prev
+    );
     updateFormData({
       category: typeSlug,
       categories: [] // Clear subcategories
@@ -21,12 +33,25 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
   };
 
   const handleCategoryToggle = (slug) => {
-    const current = formData.categories || [];
+    const matched = ALL_CATEGORIES.find((cat) => !cat.isParent && cat.slug === slug);
+    const targetDirType = matched?.parentSlug || formData.category;
+    const current = getCategoriesForDirectoryType(targetDirType, formData.categories || []);
+
     if (current.includes(slug)) {
-      updateFormData({ categories: current.filter(c => c !== slug) });
+      updateFormData({
+        category: targetDirType,
+        categories: current.filter(c => c !== slug),
+      });
     } else {
-      setErrors((prev) => (prev.categories ? { ...prev, categories: undefined } : prev));
-      updateFormData({ categories: [...current, slug] });
+      setErrors((prev) =>
+        prev.categories || prev.directoryType
+          ? { ...prev, categories: undefined, directoryType: undefined }
+          : prev
+      );
+      updateFormData({
+        category: targetDirType,
+        categories: [...current, slug],
+      });
     }
   };
 
@@ -63,8 +88,24 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.category) newErrors.directoryType = 'Directory Type is required';
-    if (!formData.categories || formData.categories.length === 0) newErrors.categories = 'At least one sub-category is required';
+    const validDirectoryType = resolveDirectoryTypeSlug(formData.category, formData.categories);
+    const validCategories = getCategoriesForDirectoryType(validDirectoryType, formData.categories);
+
+    if (!validDirectoryType) newErrors.directoryType = 'Directory Type is required';
+    if (validCategories.length === 0) newErrors.categories = 'At least one sub-category is required';
+
+    if (validDirectoryType && validCategories.length > 0) {
+      const currentCategories = formData.categories || [];
+      const categoriesChanged =
+        validCategories.length !== currentCategories.length ||
+        validCategories.some((slug, idx) => slug !== currentCategories[idx]);
+      if (validDirectoryType !== formData.category || categoriesChanged) {
+        updateFormData({
+          category: validDirectoryType,
+          categories: validCategories,
+        });
+      }
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -76,8 +117,29 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
     }
   };
 
+  const updateScrollHint = useCallback(() => {
+    const el = listScrollRef.current;
+    if (!el) {
+      setHasMoreBelow(false);
+      return;
+    }
+    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setHasMoreBelow(remaining > 4);
+  }, []);
+
+  useEffect(() => {
+    const el = listScrollRef.current;
+    if (!el) {
+      setHasMoreBelow(false);
+      return undefined;
+    }
+    updateScrollHint();
+    window.addEventListener('resize', updateScrollHint);
+    return () => window.removeEventListener('resize', updateScrollHint);
+  }, [filteredChildCategories.length, formData.category, updateScrollHint]);
+
   return (
-    <div className={styles['step-form']}>
+    <div className={`${styles['step-form']} ${styles['step-form--wide']}`}>
       <header className={styles['step-form__header']}>
         <span className="material-symbols-outlined" style={{ color: '#e04c4c' }}>category</span>
         <h2>Select Categories</h2>
@@ -89,16 +151,20 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
           Directory Type <span className={styles['step-form__required']}>*</span>
         </div>
         <div className={styles['pill-container']} style={{ marginTop: '0.5rem' }}>
-          {DIRECTORY_TYPES.map(type => (
-            <button
-              key={type.slug}
-              type="button"
-              className={`${styles['category-pill']} ${formData.category === type.slug ? styles['category-pill--active'] : ''}`}
-              onClick={() => handleDirectoryTypeChange(type.slug)}
-            >
-              {type.name}
-            </button>
-          ))}
+          {DIRECTORY_TYPES.map(type => {
+            const isSelected = formData.category === type.slug;
+            return (
+              <button
+                key={type.slug}
+                type="button"
+                aria-pressed={isSelected}
+                className={`${styles['category-pill']} ${isSelected ? styles['category-pill--active'] : ''}`}
+                onClick={() => handleDirectoryTypeChange(type.slug)}
+              >
+                {type.name}
+              </button>
+            );
+          })}
         </div>
         {errors.directoryType && <span className={styles['step-form__error-message']}>{errors.directoryType}</span>}
       </div>
@@ -148,26 +214,59 @@ const Step2Categories = ({ formData, updateFormData, nextStep, prevStep }) => {
           </div>
 
           {filteredChildCategories.length > 0 ? (
-            <div className={styles['pill-container']}>
-              {filteredChildCategories.map(child => {
-                const isSelected = Boolean(formData.categories?.includes(child.slug));
-                return (
-                  <button
-                    key={child.slug}
-                    type="button"
-                    aria-pressed={isSelected}
-                    className={`${styles['category-pill']} ${isSelected ? styles['category-pill--active'] : ''}`}
-                    onClick={() => handleCategoryToggle(child.slug)}
-                  >
-                    {child.name}
-                  </button>
-                );
-              })}
+            <div
+              className={`${styles['category-list-shell']} ${hasMoreBelow ? styles['category-list-shell--more-below'] : ''}`}
+            >
+              <div
+                ref={listScrollRef}
+                className={styles['category-list-scroll']}
+                onScroll={updateScrollHint}
+              >
+                <div className={styles['category-grid']}>
+                  {filteredChildCategories.map(child => {
+                    const isSelected = Boolean(formData.categories?.includes(child.slug));
+                    return (
+                      <button
+                        key={child.slug}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`${styles['category-item']} ${isSelected ? styles['category-item--active'] : ''}`}
+                        onClick={() => handleCategoryToggle(child.slug)}
+                      >
+                        <span className={styles['category-item__label']}>{child.name}</span>
+                        {isSelected && (
+                          <span
+                            className={`material-symbols-outlined ${styles['category-item__check']}`}
+                            aria-hidden="true"
+                          >
+                            check
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           ) : (
             <p className={styles['category-empty']} role="status">
               No categories found matching &ldquo;{catInput.trim()}&rdquo;.
-              {otherDirectoryMatch ? ` Try switching Directory Type to ${otherDirectoryMatch.name}.` : ''}
+              {otherDirectoryMatch && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className={styles['category-empty__switch']}
+                    onClick={() =>
+                      handleDirectoryTypeChange(otherDirectoryMatch.slug, {
+                        keepSearch: true,
+                      })
+                    }
+                  >
+                    Switch to {otherDirectoryMatch.name}
+                  </button>
+                </>
+              )}
             </p>
           )}
           {errors.categories && <span className={styles['step-form__error-message']}>{errors.categories}</span>}

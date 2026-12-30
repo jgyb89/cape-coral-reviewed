@@ -6,6 +6,10 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { loginUser, getViewer } from "./auth";
+import {
+  resolveDirectoryTypeSlug,
+  getCategoriesForDirectoryType,
+} from "./constants";
 
 const GRAPHQL_URL = process.env.NEXT_PUBLIC_WORDPRESS_API_URL;
 
@@ -161,7 +165,13 @@ async function submitGravityForm(formId, fieldValues, requireAuth = false) {
     requireAuth,
   );
 
-  if (json.data?.submitGfForm?.errors?.length > 0) {
+  if (json?.errors?.length > 0) {
+    throw new Error(json.errors[0].message);
+  }
+  if (!json?.data?.submitGfForm) {
+    throw new Error("Form submission failed. Please try again.");
+  }
+  if (json.data.submitGfForm.errors?.length > 0) {
     throw new Error(json.data.submitGfForm.errors[0].message);
   }
   return { success: true };
@@ -498,9 +508,16 @@ export async function updateUserListing(databaseId, payload) {
       }
     `;
 
-    const acfData = mapPayloadToAcf(payload);
+    const normalizedDirectoryType = resolveDirectoryTypeSlug(
+      payload.selectedDirectoryType,
+      payload.selectedCategories,
+    );
+    const acfData = mapPayloadToAcf({
+      ...payload,
+      selectedDirectoryType: normalizedDirectoryType,
+    });
 
-    await fetchGraphQL(
+    const updateJson = await fetchGraphQL(
       mutation,
       {
         input: {
@@ -509,10 +526,10 @@ export async function updateUserListing(databaseId, payload) {
           content: payload.content,
           featuredImageId: payload.featuredImageId,
           listingDataJson: JSON.stringify(acfData),
-          directoryTypes: payload.selectedDirectoryType
+          directoryTypes: normalizedDirectoryType
             ? {
                 append: false,
-                nodes: [{ slug: payload.selectedDirectoryType }],
+                nodes: [{ slug: normalizedDirectoryType }],
               }
             : { append: false, nodes: [] },
           ccrlistingcategories:
@@ -526,6 +543,10 @@ export async function updateUserListing(databaseId, payload) {
       },
       true,
     );
+
+    if (updateJson?.errors?.length > 0) {
+      throw new Error(updateJson.errors[0].message);
+    }
 
     revalidatePath("/dashboard/listings");
     revalidatePath("/directory", "layout");
@@ -622,10 +643,116 @@ export async function submitBugReport(formData) {
 }
 
 /**
+ * Best-effort post-submission taxonomy sync to correct Gravity Forms APC
+ * mapping duplicate directoryTypes slugs (e.g. home-local-services-2 / food-drink-2)
+ * or missing categories on newly created listings.
+ */
+async function syncSubmittedListingTaxonomies(
+  businessName,
+  canonicalDirectoryType,
+  canonicalCategories,
+) {
+  const normalizeTitle = (value) =>
+    (value || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+  const targetTitle = normalizeTitle(businessName);
+  if (!targetTitle || !canonicalDirectoryType) return;
+
+  const recentQuery = `
+    query GetRecentSubmittedListing {
+      viewer {
+        ccrlistings(first: 5, where: { stati: [PUBLISH, PENDING, DRAFT], orderby: { field: DATE, order: DESC } }) {
+          nodes {
+            databaseId
+            title
+            directoryTypes { nodes { slug } }
+            ccrlistingcategories { nodes { slug } }
+          }
+        }
+      }
+    }
+  `;
+
+  const recentJson = await fetchGraphQL(recentQuery, {}, true);
+  const nodes = recentJson?.data?.viewer?.ccrlistings?.nodes || [];
+  const matched = nodes.find((node) => normalizeTitle(node.title) === targetTitle);
+  if (!matched?.databaseId) return;
+
+  const existingDirSlugs = (matched.directoryTypes?.nodes || []).map((n) => n.slug);
+  const existingCatSlugs = (matched.ccrlistingcategories?.nodes || []).map((n) => n.slug);
+
+  const dirNeedsSync =
+    existingDirSlugs.length !== 1 || existingDirSlugs[0] !== canonicalDirectoryType;
+  const catsNeedSync =
+    canonicalCategories.length > 0 &&
+    canonicalCategories.some((slug) => !existingCatSlugs.includes(slug));
+
+  if (!dirNeedsSync && !catsNeedSync) return;
+
+  const updateMutation = `
+    mutation SyncSubmittedListingTaxonomies($input: UpdateCcrlistingInput!) {
+      updateCcrlisting(input: $input) {
+        ccrlisting {
+          databaseId
+          directoryTypes { nodes { slug } }
+          ccrlistingcategories { nodes { slug } }
+        }
+      }
+    }
+  `;
+
+  const input = {
+    id: matched.databaseId,
+    directoryTypes: {
+      append: false,
+      nodes: [{ slug: canonicalDirectoryType }],
+    },
+    ...(canonicalCategories.length > 0
+      ? {
+          ccrlistingcategories: {
+            append: false,
+            nodes: canonicalCategories.map((slug) => ({ slug })),
+          },
+        }
+      : {}),
+  };
+
+  const syncJson = await fetchGraphQL(updateMutation, { input }, true);
+  if (syncJson?.errors?.length > 0) {
+    console.error("Post-submit taxonomy sync error:", syncJson.errors[0].message);
+  }
+}
+
+/**
  * Server Action to submit a new business listing to Gravity Forms (Form ID: 11).
  */
 export async function submitListing(formData) {
   try {
+    let rawCategories = [];
+    if (Array.isArray(formData.categories)) {
+      rawCategories = formData.categories;
+    } else if (typeof formData.categories === "string") {
+      rawCategories = formData.categories
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+
+    const canonicalDirectoryType = resolveDirectoryTypeSlug(
+      formData.directoryType,
+      rawCategories,
+    );
+    const canonicalCategories = canonicalDirectoryType
+      ? getCategoriesForDirectoryType(canonicalDirectoryType, rawCategories)
+      : rawCategories;
+
+    if (!canonicalDirectoryType) {
+      return {
+        success: false,
+        message: "Please select a valid Directory Type.",
+      };
+    }
+
     await submitGravityForm(
       11,
       [
@@ -648,12 +775,10 @@ export async function submitListing(formData) {
         { id: 19, value: formData.hoursSunday },
         { id: 20, value: formData.businessDescription },
         { id: 21, value: formData.streetAddress },
-        { id: 22, value: formData.directoryType },
+        { id: 22, value: canonicalDirectoryType },
         {
           id: 29,
-          value: Array.isArray(formData.categories)
-            ? formData.categories.join(", ")
-            : formData.categories,
+          value: canonicalCategories.join(", "),
         },
         ...(formData.featuredImage
           ? [{ id: 27, value: formData.featuredImage }]
@@ -664,6 +789,16 @@ export async function submitListing(formData) {
       ],
       true,
     );
+
+    try {
+      await syncSubmittedListingTaxonomies(
+        formData.businessName,
+        canonicalDirectoryType,
+        canonicalCategories,
+      );
+    } catch (syncError) {
+      console.error("Post-submit taxonomy sync skipped:", syncError);
+    }
 
     revalidatePath("/directory", "layout");
     revalidatePath("/dashboard/listings");

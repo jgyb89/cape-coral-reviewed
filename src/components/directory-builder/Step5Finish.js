@@ -4,7 +4,13 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { useRouter, useParams } from 'next/navigation';
 import { submitListing, uploadWPImage } from '@/lib/actions';
-import { getLocalizedUrl } from '@/lib/constants';
+import {
+  getLocalizedUrl,
+  resolveDirectoryTypeSlug,
+  getCategoriesForDirectoryType,
+  getDirectoryTypeName,
+  getCategoryName,
+} from '@/lib/constants';
 import { recordPendingListingSubmission } from '@/lib/pendingSubmissions';
 
 import imageCompression from 'browser-image-compression';
@@ -40,7 +46,16 @@ const Step5Finish = ({ formData, prevStep }) => {
   const locale = params?.locale || 'en';
   const [uploadStep, setUploadStep] = useState('idle'); // idle, compressing, uploading_featured, uploading_gallery, saving_data, complete
 
+  const canonicalDirectoryType = resolveDirectoryTypeSlug(formData.category, formData.categories);
+  const canonicalCategories = getCategoriesForDirectoryType(canonicalDirectoryType, formData.categories);
+
   const handleSubmit = async () => {
+    if (!canonicalDirectoryType || canonicalCategories.length === 0) {
+      alert('Please go back to Step 2 and select a valid Directory Type and at least one category.');
+      setUploadStep('idle');
+      return;
+    }
+
     setUploadStep('compressing');
 
     try {
@@ -99,8 +114,8 @@ const Step5Finish = ({ formData, prevStep }) => {
         hoursSunday: formData.hours?.Sunday || '',
         businessDescription: formData.description,
         streetAddress: formData.address,
-        directoryType: formData.category,
-        categories: formData.categories,
+        directoryType: canonicalDirectoryType,
+        categories: canonicalCategories,
         featuredImage: featuredImageId ? featuredImageId.toString() : '',
         galleryImages: galleryIds.length > 0 ? galleryIds.join(',') : ''
       };
@@ -208,10 +223,10 @@ const Step5Finish = ({ formData, prevStep }) => {
           <span>{formData.title}</span>
           
           <span style={{ fontWeight: 600 }}>Directory Type:</span>
-          <span>{formData.category}</span>
+          <span>{getDirectoryTypeName(canonicalDirectoryType) || 'None selected'}</span>
 
           <span style={{ fontWeight: 600 }}>Categories:</span>
-          <span>{(formData.categories || []).join(', ') || 'None assigned'}</span>
+          <span>{canonicalCategories.map(getCategoryName).join(', ') || 'None assigned'}</span>
           
           <span style={{ fontWeight: 600 }}>Address:</span>
           <span>{formData.address}, {formData.city} {formData.state} {formData.zipCode}</span>

@@ -6,7 +6,12 @@ import PropTypes from "prop-types";
 import { updateUserListing, uploadWPImage, deleteWPMedia } from "@/lib/actions";
 import { useRouter } from "next/navigation";
 import imageCompression from "browser-image-compression";
-import { ALL_CATEGORIES, DIRECTORY_TYPES } from "@/lib/constants";
+import {
+  ALL_CATEGORIES,
+  DIRECTORY_TYPES,
+  resolveDirectoryTypeSlug,
+  getCategoriesForDirectoryType,
+} from "@/lib/constants";
 import Cropper from "react-easy-crop";
 
 // --- Constants & Helpers ---
@@ -217,8 +222,10 @@ function useEditListingForm(initialData) {
     return null;
   }, [allInitialSlugs]);
 
-  const initialDirectoryType =
-    initialData.directoryTypes?.nodes?.[0]?.slug || "";
+  const initialDirectoryType = resolveDirectoryTypeSlug(
+    initialData.directoryTypes?.nodes?.[0]?.slug,
+    allInitialSlugs,
+  );
 
   const [formData, setFormData] = useState({
     title: initialData.title || "",
@@ -268,6 +275,7 @@ function useEditListingForm(initialData) {
   };
 
   const handleDirectoryTypeChange = (typeSlug) => {
+    if (formData.category === typeSlug) return;
     setFormData((prev) => ({
       ...prev,
       category: typeSlug,
@@ -276,15 +284,26 @@ function useEditListingForm(initialData) {
   };
 
   const handleCategoryToggle = (slug) => {
-    const current = formData.categories || [];
-    if (current.includes(slug)) {
-      setFormData((prev) => ({
+    const matched = ALL_CATEGORIES.find((cat) => !cat.isParent && cat.slug === slug);
+    setFormData((prev) => {
+      const targetDirType = matched?.parentSlug || prev.category;
+      const current = getCategoriesForDirectoryType(
+        targetDirType,
+        prev.categories || [],
+      );
+      if (current.includes(slug)) {
+        return {
+          ...prev,
+          category: targetDirType,
+          categories: current.filter((c) => c !== slug),
+        };
+      }
+      return {
         ...prev,
-        categories: current.filter((c) => c !== slug),
-      }));
-    } else {
-      setFormData((prev) => ({ ...prev, categories: [...current, slug] }));
-    }
+        category: targetDirType,
+        categories: [...current, slug],
+      };
+    });
   };
 
   const availableChildCategories = useMemo(() => {
@@ -750,14 +769,15 @@ const CategorySection = ({
   const [isFocused, setIsFocused] = useState(false);
 
   const searchResults = useMemo(() => {
-    if (!catInput.trim()) return [];
+    if (!catInput.trim() || !formData.category) return [];
     return ALL_CATEGORIES.filter(
       (cat) =>
         !cat.isParent &&
+        cat.parentSlug === formData.category &&
         cat.name.toLowerCase().includes(catInput.toLowerCase()) &&
         !(formData.categories || []).includes(cat.slug),
     );
-  }, [catInput, formData.categories]);
+  }, [catInput, formData.category, formData.categories]);
 
   const pillStyle = {
     padding: "0.6rem 1.25rem",

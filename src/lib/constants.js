@@ -81,3 +81,81 @@ export function getCategoryRoute(categoryOrSlug, explicitParentSlug = null) {
 
   return "/directory";
 }
+
+export function resolveDirectoryTypeSlug(rawDirectoryType, categorySlugs = []) {
+  const validSlugs = new Set(DIRECTORY_TYPES.map((dt) => dt.slug));
+
+  if (typeof rawDirectoryType === "string" && rawDirectoryType.trim()) {
+    const normalized = rawDirectoryType.trim().toLowerCase();
+    if (validSlugs.has(normalized)) {
+      return normalized;
+    }
+
+    const stripped = normalized
+      .replace(/-(en|es)$/, "")
+      .replace(/-\d+$/, "");
+    if (validSlugs.has(stripped)) {
+      return stripped;
+    }
+
+    const byName = DIRECTORY_TYPES.find(
+      (dt) => dt.name.toLowerCase() === normalized,
+    );
+    if (byName) {
+      return byName.slug;
+    }
+  }
+
+  if (Array.isArray(categorySlugs) && categorySlugs.length > 0) {
+    for (const slug of categorySlugs) {
+      const cleanSlug =
+        typeof slug === "string" ? slug.trim().toLowerCase() : "";
+      if (!cleanSlug) continue;
+      const matched = ALL_CATEGORIES.find(
+        (cat) => !cat.isParent && cat.slug === cleanSlug,
+      );
+      if (matched?.parentSlug && validSlugs.has(matched.parentSlug)) {
+        return matched.parentSlug;
+      }
+    }
+  }
+
+  return "";
+}
+
+export function getCategoriesForDirectoryType(
+  directoryTypeSlug,
+  categorySlugs = [],
+) {
+  if (!directoryTypeSlug || !Array.isArray(categorySlugs)) {
+    return [];
+  }
+
+  const allowed = new Set(
+    ALL_CATEGORIES.filter(
+      (cat) => !cat.isParent && cat.parentSlug === directoryTypeSlug,
+    ).map((cat) => cat.slug),
+  );
+
+  const seen = new Set();
+  const result = [];
+  for (const raw of categorySlugs) {
+    const slug = typeof raw === "string" ? raw.trim() : "";
+    if (!slug || seen.has(slug) || !allowed.has(slug)) continue;
+    seen.add(slug);
+    result.push(slug);
+  }
+  return result;
+}
+
+export function getDirectoryTypeName(slug) {
+  if (!slug) return "";
+  const match = DIRECTORY_TYPES.find((dt) => dt.slug === slug);
+  return match?.name || slug;
+}
+
+export function getCategoryName(slug) {
+  if (!slug) return "";
+  const match = ALL_CATEGORIES.find((cat) => cat.slug === slug);
+  return match?.name || slug;
+}
