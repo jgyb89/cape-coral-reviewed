@@ -116,6 +116,7 @@ export default async function DirectoryListingPage({
   }
   const t = dict?.listing || {};
   const listingdata = listing.listingdata || {};
+  const isClaimable = Boolean(listing.author?.node?.userData?.isTeamMember);
   const reviewNodes = listing.reviews?.nodes || [];
   const reviewCount = reviewNodes.length;
   const averageRating = reviewCount > 0 ? (reviewNodes.reduce((acc, curr) => acc + (Number.parseFloat(curr.reviewFields?.starRating) || 0), 0) / reviewCount).toFixed(1) : null;
@@ -295,7 +296,7 @@ export default async function DirectoryListingPage({
       </main>
 
       <aside className="listing-sidebar">
-        <ClaimListing listingId={listing.databaseId} listingTitle={listing.title} isClaimed={listing.listingdata?.isClaimed === "true"} dict={dict} />
+        {isClaimable && <ClaimListing listingTitle={listing.title} listingSlug={slug} />}
 
         <section className="listing-card">
           <h2 className="listing-card__title">

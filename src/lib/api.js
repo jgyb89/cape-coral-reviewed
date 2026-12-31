@@ -112,6 +112,15 @@ export async function getListingBySlug(slug) {
           videoUrl
         }
 
+        author {
+          node {
+            databaseId
+            userData {
+              isTeamMember
+            }
+          }
+        }
+
         reviews(first: 100) {
           nodes {
             databaseId
