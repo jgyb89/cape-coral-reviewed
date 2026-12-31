@@ -101,7 +101,11 @@ const Step3Hours = ({ formData, updateFormData, nextStep, prevStep }) => {
         <label htmlFor="is247" className={styles['step-form__label']} style={{ marginBottom: 0 }}>Open 24/7</label>
       </div>
 
-      {!formData.is247 && (
+      {formData.is247 ? (
+        <p style={{ margin: '0 0 1rem', fontSize: '0.9rem', color: '#475569' }}>
+          Your business will be listed as Open 24 Hours every day (Monday – Sunday).
+        </p>
+      ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr 60px', gap: '1rem', paddingBottom: '0.5rem', borderBottom: '1px solid #eee' }}>
             <span style={{ fontWeight: 600, fontSize: '0.9rem', color: '#666' }}>Day</span>

@@ -9,6 +9,16 @@ import Step3Hours from './Step3Hours';
 import Step4Media from './Step4Media';
 import Step5Finish from './Step5Finish';
 
+const DEFAULT_HOURS = {
+  Monday: '9:00 AM - 5:00 PM',
+  Tuesday: '9:00 AM - 5:00 PM',
+  Wednesday: '9:00 AM - 5:00 PM',
+  Thursday: '9:00 AM - 5:00 PM',
+  Friday: '9:00 AM - 5:00 PM',
+  Saturday: '9:00 AM - 5:00 PM',
+  Sunday: '9:00 AM - 5:00 PM'
+};
+
 const ListingWizard = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState({
@@ -21,8 +31,9 @@ const ListingWizard = () => {
     email: '',
     website: '',
     socialUrls: [],
-    timezone: '',
-    hours: {},
+    timezone: 'America/New_York',
+    is247: false,
+    hours: { ...DEFAULT_HOURS },
     featuredImage: null,
     gallery: [],
     videoUrl: ''

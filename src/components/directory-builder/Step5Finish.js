@@ -40,6 +40,10 @@ const compressImage = async (file) => {
   }
 };
 
+const OPEN_24_HOURS = 'Open 24 Hours';
+const DEFAULT_DAY_HOURS = '9:00 AM - 5:00 PM';
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 const Step5Finish = ({ formData, prevStep }) => {
   const router = useRouter();
   const params = useParams();
@@ -48,6 +52,10 @@ const Step5Finish = ({ formData, prevStep }) => {
 
   const canonicalDirectoryType = resolveDirectoryTypeSlug(formData.category, formData.categories);
   const canonicalCategories = getCategoriesForDirectoryType(canonicalDirectoryType, formData.categories);
+
+  const getDayHours = (day) => (
+    formData.is247 ? OPEN_24_HOURS : (formData.hours?.[day] || DEFAULT_DAY_HOURS)
+  );
 
   const handleSubmit = async () => {
     if (!canonicalDirectoryType || canonicalCategories.length === 0) {
@@ -105,13 +113,13 @@ const Step5Finish = ({ formData, prevStep }) => {
         websiteUrl: formData.website || '',
         videoUrl: formData.videoUrl || '',
         socialUrl: formData.socialUrls?.[0] || '',
-        hoursMonday: formData.hours?.Monday || '',
-        hoursTuesday: formData.hours?.Tuesday || '',
-        hoursWednesday: formData.hours?.Wednesday || '',
-        hoursThursday: formData.hours?.Thursday || '',
-        hoursFriday: formData.hours?.Friday || '',
-        hoursSaturday: formData.hours?.Saturday || '',
-        hoursSunday: formData.hours?.Sunday || '',
+        hoursMonday: getDayHours('Monday'),
+        hoursTuesday: getDayHours('Tuesday'),
+        hoursWednesday: getDayHours('Wednesday'),
+        hoursThursday: getDayHours('Thursday'),
+        hoursFriday: getDayHours('Friday'),
+        hoursSaturday: getDayHours('Saturday'),
+        hoursSunday: getDayHours('Sunday'),
         businessDescription: formData.description,
         streetAddress: formData.address,
         directoryType: canonicalDirectoryType,
@@ -239,6 +247,19 @@ const Step5Finish = ({ formData, prevStep }) => {
           
           <span style={{ fontWeight: 600 }}>Website:</span>
           <span>{formData.website || 'N/A'}</span>
+
+          <span style={{ fontWeight: 600 }}>Hours:</span>
+          <span>
+            {formData.is247 ? (
+              'Open 24/7 (Open 24 Hours daily)'
+            ) : (
+              <span style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                {DAYS.map((day) => (
+                  <span key={day}>{day}: {getDayHours(day)}</span>
+                ))}
+              </span>
+            )}
+          </span>
         </div>
       </div>
 
@@ -310,6 +331,7 @@ Step5Finish.propTypes = {
     description: PropTypes.string,
     featuredImage: PropTypes.any,
     gallery: PropTypes.arrayOf(PropTypes.any),
+    is247: PropTypes.bool,
     hours: PropTypes.shape({
       Monday: PropTypes.string,
       Tuesday: PropTypes.string,

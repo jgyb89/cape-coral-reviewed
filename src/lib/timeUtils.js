@@ -27,8 +27,17 @@ export function checkIfOpenNow(listingData) {
   const hoursStr = listingData[dayKey];
 
   // 3. Basic status checks
-  if (!hoursStr || hoursStr.toLowerCase() === 'closed') return false;
-  if (hoursStr.toLowerCase() === '24 hours') return true;
+  if (!hoursStr) return false;
+  const normalized = hoursStr.trim().toLowerCase();
+  if (!normalized || normalized === 'closed') return false;
+  if (
+    normalized === 'open 24 hours' ||
+    normalized === '24 hours' ||
+    normalized === '24/7' ||
+    normalized === 'open 24/7'
+  ) {
+    return true;
+  }
 
   // 4. Parse "09:00 AM - 05:00 PM"
   // Remove ^ and $ anchors, trim string, and allow various dashes
